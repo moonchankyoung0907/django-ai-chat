@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Groq Chat — llama3-8b-8192</title>
+  <style>
+    /* ── Reset & base ── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg-base:      #0d0d0f;
+      --bg-surface:   #16161a;
+      --bg-elevated:  #1e1e24;
+      --bg-input:     #252530;
+      --border:       #2a2a38;
+      --accent:       #7c6fff;
+      --accent-glow:  rgba(124, 111, 255, 0.25);
+      --accent-hover: #9d8fff;
+      --text-primary: #e8e8f0;
+      --text-secondary:#9090a8;
+      --text-muted:   #5a5a72;
+      --user-bubble:  #2a2060;
+      --ai-bubble:    #1e1e2a;
+      --danger:       #ff5f7a;
+      --success:      #4ade80;
+      --radius-sm:    8px;
+      --radius-md:    14px;
+      --radius-lg:    20px;
+      --font:         'Segoe UI', system-ui, -apple-system, sans-serif;
+      --mono:         'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg-base);
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── Layout ── */
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      max-width: 900px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      flex-shrink: 0;
+      gap: 12px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .logo {
+      width: 36px;
+      height: 36px;
+      background: linear-gradient(135deg, var(--accent), #a78bfa);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+      box-shadow: 0 0 16px var(--accent-glow);
+    }
+
+    .header-title h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.3px;
+      color: var(--text-primary);
+    }
+
+    .header-title p {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      font-size: 12px;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      transition: all 0.3s;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+      transition: background 0.3s;
+    }
+
+    .status-badge.online .status-dot { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .status-badge.online { border-color: rgba(74, 222, 128, 0.2); color: var(--success); }
+    .status-badge.offline .status-dot { background: var(--danger); }
+    .status-badge.offline { border-color: rgba(255, 95, 122, 0.2); color: var(--danger); }
+
+    /* ── Model selector ── */
+    .model-select {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 6px 10px;
+      font-size: 13px;
+      font-family: var(--font);
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+      max-width: 160px;
+    }
+
+    .model-select:focus { border-color: var(--accent); }
+
+    /* ── Chat area ── */
+    .chat-area {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      scroll-behavior: smooth;
+    }
+
+    .chat-area::-webkit-scrollbar { width: 5px; }
+    .chat-area::-webkit-scrollbar-track { background: transparent; }
+    .chat-area::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; }
+
+    /* ── Messages ── */
+    .message-row {
+      display: flex;
+      gap: 12px;
+      animation: fadeSlideIn 0.25s ease;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message-row.user { flex-direction: row-reverse; }
+
+    .avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .avatar.user-avatar {
+      background: linear-gradient(135deg, var(--accent), #a78bfa);
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .avatar.ai-avatar {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+    }
+
+    .bubble-wrap {
+      display: flex;
+      flex-direction: column;
+      max-width: 75%;
+      gap: 4px;
+    }
+
+    .message-row.user .bubble-wrap { align-items: flex-end; }
+
+    .bubble {
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
+      line-height: 1.65;
+      word-break: break-word;
+      white-space: pre-wrap;
+      position: relative;
+    }
+
+    .user .bubble {
+      background: var(--user-bubble);
+      border: 1px solid rgba(124, 111, 255, 0.25);
+      border-bottom-right-radius: 4px;
+      color: #d8d0ff;
+    }
+
+    .ai .bubble {
+      background: var(--ai-bubble);
+      border: 1px solid var(--border);
+      border-bottom-left-radius: 4px;
+    }
+
+    .bubble-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      padding: 0 4px;
+    }
+
+    /* Code blocks inside AI bubble */
+    .bubble code {
+      font-family: var(--mono);
+      background: rgba(0,0,0,0.35);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 13px;
+      color: #c9b8ff;
+    }
+
+    .bubble pre {
+      background: #0a0a10;
+      border: 1px solid #2a2a3a;
+      border-radius: var(--radius-sm);
+      padding: 14px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+
+    .bubble pre code {
+      background: none;
+      padding: 0;
+      color: #b8c8ff;
+    }
+
+    /* Typing cursor */
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1em;
+      background: var(--accent);
+      margin-left: 2px;
+      vertical-align: text-bottom;
+      animation: blink 0.9s infinite;
+    }
+
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0; }
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 40px 20px;
+    }
+
+    .empty-icon {
+      font-size: 52px;
+      filter: grayscale(0.3);
+    }
+
+    .empty-state h2 {
+      font-size: 20px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .empty-state p {
+      font-size: 14px;
+      max-width: 340px;
+      line-height: 1.7;
+    }
+
+    .suggestion-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 8px;
+    }
+
+    .chip {
+      padding: 8px 16px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-secondary);
+      font-size: 13px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-glow);
+    }
+
+    /* ── Error message ── */
+    .error-msg {
+      background: rgba(255, 95, 122, 0.1);
+      border: 1px solid rgba(255, 95, 122, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 10px 14px;
+      font-size: 13px;
+      color: var(--danger);
+    }
+
+    /* ── Input area ── */
+    .input-area {
+      padding: 16px 20px;
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    .input-box {
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 10px 14px;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .input-box:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-glow);
+    }
+
+    .input-box textarea {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: var(--text-primary);
+      font-family: var(--font);
+      font-size: 15px;
+      line-height: 1.5;
+      resize: none;
+      max-height: 160px;
+      min-height: 24px;
+      overflow-y: auto;
+    }
+
+    .input-box textarea::placeholder { color: var(--text-muted); }
+    .input-box textarea::-webkit-scrollbar { width: 4px; }
+    .input-box textarea::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    .send-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--accent);
+      border: none;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+      box-shadow: 0 0 12px var(--accent-glow);
+    }
+
+    .send-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+      box-shadow: 0 0 20px var(--accent-glow);
+    }
+
+    .send-btn:active:not(:disabled) { transform: scale(0.93); }
+
+    .send-btn:disabled {
+      background: var(--bg-elevated);
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .send-btn svg { fill: white; }
+    .send-btn:disabled svg { fill: var(--text-muted); }
+
+    .input-hint {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-align: right;
+      margin-top: 8px;
+      padding-right: 4px;
+    }
+
+    /* ── Clear button ── */
+    .clear-btn {
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      border-radius: var(--radius-sm);
+      padding: 5px 12px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-family: var(--font);
+    }
+
+    .clear-btn:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: rgba(255, 95, 122, 0.08);
+    }
+
+    /* ── Thinking dots ── */
+    .thinking {
+      display: flex;
+      gap: 5px;
+      padding: 4px 0;
+    }
+
+    .thinking span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: bounce 1.2s infinite;
+    }
+
+    .thinking span:nth-child(2) { animation-delay: 0.2s; }
+    .thinking span:nth-child(3) { animation-delay: 0.4s; }
+
+    @keyframes bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+      40%            { transform: translateY(-6px); opacity: 1; }
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 600px) {
+      .bubble-wrap { max-width: 88%; }
+      .header { padding: 12px 16px; }
+      .chat-area { padding: 16px 12px; }
+      .input-area { padding: 12px 16px; }
+      .model-select { display: none; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">🤖</div>
+      <div class="header-title">
+        <h1>Groq Chat</h1>
+        <p>Powered by llama3-8b-8192</p>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <select class="model-select" id="modelSelect">
+        <option value="{{ model }}">{{ model }}</option>
+      </select>
+      <button class="clear-btn" onclick="clearChat()">새 대화</button>
+      <div class="status-badge" id="statusBadge">
+        <div class="status-dot"></div>
+        <span id="statusText">API 확인 중</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Chat messages -->
+  <div class="chat-area" id="chatArea">
+    <!-- Empty state shown when no messages -->
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">✨</div>
+      <h2>무엇이든 물어보세요</h2>
+      <p>Groq의 고속 추론으로 llama3 AI가 질문에 답변해 드립니다. 코딩, 작문, 분석 등 다양한 주제에 대해 이야기해보세요.</p>
+      <div class="suggestion-chips">
+        <div class="chip" onclick="sendSuggestion('Python으로 웹 스크래퍼를 만드는 방법을 알려줘')">🐍 Python 웹 스크래퍼</div>
+        <div class="chip" onclick="sendSuggestion('머신러닝과 딥러닝의 차이점을 설명해줘')">🧠 ML vs DL 차이점</div>
+        <div class="chip" onclick="sendSuggestion('좋은 코드를 작성하는 원칙들을 알려줘')">💡 클린 코드 원칙</div>
+        <div class="chip" onclick="sendSuggestion('오늘 할 일 목록을 정리하는 방법을 알려줘')">📋 생산성 팁</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input area -->
+  <div class="input-area">
+    <div class="input-box">
+      <textarea
+        id="userInput"
+        placeholder="메시지를 입력하세요... (Shift+Enter로 줄바꿈)"
+        rows="1"
+        autofocus
+      ></textarea>
+      <button class="send-btn" id="sendBtn" onclick="sendMessage()" title="전송 (Enter)">
+        <svg width="16" height="16" viewBox="0 0 24 24">
+          <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+        </svg>
+      </button>
+    </div>
+    <div class="input-hint">Enter 전송 &nbsp;·&nbsp; Shift+Enter 줄바꿈</div>
+  </div>
+
+</div>
+
+<script>
+  const CSRF_TOKEN = '{{ csrf_token }}';
+
+  let messages = [];
+  let isStreaming = false;
+  let currentModel = '{{ model }}';
+
+  const chatArea = document.getElementById('chatArea');
+  const userInput = document.getElementById('userInput');
+  const sendBtn = document.getElementById('sendBtn');
+  const emptyState = document.getElementById('emptyState');
+  const statusBadge = document.getElementById('statusBadge');
+  const statusText = document.getElementById('statusText');
+  const modelSelect = document.getElementById('modelSelect');
+
+  // ── Auto-resize textarea ──
+  userInput.addEventListener('input', () => {
+    userInput.style.height = 'auto';
+    userInput.style.height = Math.min(userInput.scrollHeight, 160) + 'px';
+  });
+
+  userInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  modelSelect.addEventListener('change', () => {
+    currentModel = modelSelect.value;
+  });
+
+  // ── Status check ──
+  async function checkStatus() {
+    try {
+      const res = await fetch('/api/models/');
+      const data = await res.json();
+      if (data.success) {
+        setStatus('online', 'Groq 연결됨');
+        populateModels(data.models);
+      } else {
+        const msg = data.error && data.error.includes('GROQ_API_KEY') ? 'API 키 없음' : 'API 오류';
+        setStatus('offline', msg);
+      }
+    } catch {
+      setStatus('offline', '연결 실패');
+    }
+  }
+
+  function setStatus(state, text) {
+    statusBadge.className = `status-badge ${state}`;
+    statusText.textContent = text;
+  }
+
+  function populateModels(models) {
+    const current = modelSelect.value;
+    modelSelect.innerHTML = '';
+    const all = models.length > 0 ? models : [currentModel];
+    all.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      if (m === current) opt.selected = true;
+      modelSelect.appendChild(opt);
+    });
+  }
+
+  // ── Render message ──
+  function addMessage(role, content, isStreaming = false) {
+    if (emptyState.style.display !== 'none' || emptyState.parentNode) {
+      emptyState.style.display = 'none';
+    }
+
+    const row = document.createElement('div');
+    row.className = `message-row ${role}`;
+
+    const avatar = document.createElement('div');
+    avatar.className = `avatar ${role === 'user' ? 'user-avatar' : 'ai-avatar'}`;
+    avatar.textContent = role === 'user' ? '👤' : '🤖';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'bubble-wrap';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+
+    if (isStreaming) {
+      const cursor = document.createElement('span');
+      cursor.className = 'cursor';
+      bubble.appendChild(cursor);
+    } else {
+      bubble.innerHTML = formatContent(content);
+    }
+
+    const meta = document.createElement('div');
+    meta.className = 'bubble-meta';
+    meta.textContent = now();
+
+    wrap.appendChild(bubble);
+    wrap.appendChild(meta);
+    row.appendChild(avatar);
+    row.appendChild(wrap);
+    chatArea.appendChild(row);
+    scrollToBottom();
+
+    return bubble;
+  }
+
+  function addThinking() {
+    if (emptyState) emptyState.style.display = 'none';
+
+    const row = document.createElement('div');
+    row.className = 'message-row ai';
+    row.id = 'thinking-row';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar ai-avatar';
+    avatar.textContent = '🤖';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'bubble-wrap';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.innerHTML = '<div class="thinking"><span></span><span></span><span></span></div>';
+
+    wrap.appendChild(bubble);
+    row.appendChild(avatar);
+    row.appendChild(wrap);
+    chatArea.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function addError(msg) {
+    const row = document.createElement('div');
+    row.className = 'message-row ai';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'avatar ai-avatar';
+    avatar.textContent = '⚠️';
+
+    const wrap = document.createElement('div');
+    wrap.className = 'bubble-wrap';
+
+    const err = document.createElement('div');
+    err.className = 'error-msg';
+    err.textContent = msg;
+
+    wrap.appendChild(err);
+    row.appendChild(avatar);
+    row.appendChild(wrap);
+    chatArea.appendChild(row);
+    scrollToBottom();
+  }
+
+  // ── Format AI content (basic markdown-like) ──
+  function formatContent(text) {
+    return text
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/```(\w*)\n?([\s\S]*?)```/g, (_, lang, code) =>
+        `<pre><code>${code.trim()}</code></pre>`)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.+?)\*/g, '<em>$1</em>')
+      .replace(/\n/g, '<br>');
+  }
+
+  function now() {
+    return new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function scrollToBottom() {
+    chatArea.scrollTop = chatArea.scrollHeight;
+  }
+
+  // ── Send message ──
+  async function sendMessage() {
+    const text = userInput.value.trim();
+    if (!text || isStreaming) return;
+
+    isStreaming = true;
+    sendBtn.disabled = true;
+    userInput.value = '';
+    userInput.style.height = 'auto';
+
+    messages.push({ role: 'user', content: text });
+    addMessage('user', text);
+
+    const thinkingRow = addThinking();
+
+    try {
+      const response = await fetch('/api/chat/stream/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRFToken': CSRF_TOKEN,
+        },
+        body: JSON.stringify({ messages, model: currentModel }),
+      });
+
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      thinkingRow.remove();
+      const aiBubble = addMessage('assistant', '', true);
+      const cursor = aiBubble.querySelector('.cursor');
+
+      let fullContent = '';
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split('\n');
+
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const raw = line.slice(6).trim();
+          if (!raw) continue;
+
+          try {
+            const evt = JSON.parse(raw);
+            if (evt.error) {
+              cursor?.remove();
+              aiBubble.innerHTML = '';
+              addError(evt.error);
+              return;
+            }
+            fullContent += evt.content || '';
+            aiBubble.innerHTML = formatContent(fullContent);
+            const newCursor = document.createElement('span');
+            newCursor.className = 'cursor';
+            if (!evt.done) aiBubble.appendChild(newCursor);
+            scrollToBottom();
+          } catch { /* ignore parse errors */ }
+        }
+      }
+
+      messages.push({ role: 'assistant', content: fullContent });
+
+    } catch (err) {
+      thinkingRow?.remove();
+      addError('오류: ' + err.message);
+    } finally {
+      isStreaming = false;
+      sendBtn.disabled = false;
+      userInput.focus();
+    }
+  }
+
+  function sendSuggestion(text) {
+    userInput.value = text;
+    sendMessage();
+  }
+
+  function clearChat() {
+    messages = [];
+    // Remove all message rows
+    [...chatArea.children].forEach(el => {
+      if (el.id !== 'emptyState') el.remove();
+    });
+    emptyState.style.display = '';
+    chatArea.appendChild(emptyState);
+    userInput.focus();
+  }
+
+  // ── Init ──
+  checkStatus();
+  setInterval(checkStatus, 30000);
+  userInput.focus();
+</script>
+</body>
+</html>
